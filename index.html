@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html><head><base target="_top">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Attendance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#eef4f3;color:#12302e}
+header{background:#0f5c56;color:#fff;padding:24px;text-align:center}header h2{margin:0}#clock{font-size:42px;font-weight:700;font-variant-numeric:tabular-nums}
+main{max-width:420px;margin:auto;padding:16px}.card{background:#fff;border-radius:16px;padding:18px;margin-bottom:12px;text-align:center}
+input,button{width:100%;padding:13px;border-radius:10px;border:1px solid #c5d8d5;font:inherit;margin-top:8px}
+button{background:#0f5c56;color:#fff;border:0;font-weight:600;cursor:pointer}button.out{background:#b45309}button:disabled{opacity:.4}
+video,#shot{width:100%;border-radius:12px}video{transform:scaleX(-1)}#pic{width:84px;height:84px;border-radius:50%;object-fit:cover}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;padding:14px;border-radius:10px;background:#12302e;color:#fff;text-align:center}#toast.err{background:#b42318}
+[hidden]{display:none!important}
+</style></head><body>
+<header><h2 id="org">Attendance</h2><div id="clock"></div></header>
+<main>
+<div class="card"><input id="id" placeholder="Employee / Member ID" autocomplete="off"><button id="go" onclick="verify()">Verify ID</button></div>
+<div id="panel" hidden>
+ <div class="card"><img id="pic" alt=""><h3 id="name"></h3><div id="role"></div><p id="status"></p></div>
+ <div class="card" id="cam"><video id="video" autoplay playsinline muted></video><img id="shot" hidden alt="Your selfie">
+  <button id="snap" onclick="snap()">Take selfie</button>
+  <input id="file" type="file" accept="image/*" capture="user" hidden onchange="pick(this)"></div>
+ <button id="in" onclick="mark('in')">Check In</button><button id="out" class="out" onclick="mark('out')">Check Out</button>
+</div></main>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=i=>document.getElementById(i);let S={},U,selfie='',stream,busy=false,timer;
+const GAS_URL='https://script.google.com/macros/s/AKfycby-K5S1Q6ognnyK04912kw-DGuJvaOPaKWzH7gOfZyTIAw5V2HdrGsbOziaGCcX5P3s/exec';
+const run=(a,d)=>window.google&&google.script
+ ?new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a,d))
+ :fetch(GAS_URL,{method:'POST',body:JSON.stringify({action:a,data:d})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.data});
+function toast(m,err,stay){clearTimeout(timer);const t=$('toast');t.textContent=m;t.className=err?'err':'';t.hidden=false;if(!stay)timer=setTimeout(()=>t.hidden=true,4000)}
+async function task(label,fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);toast(label,false,true);
+ try{toast(await fn())}catch(e){toast(e.message,true)}busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);buttons()}
+function buttons(){if(!U)return;const t=U.today||{};$('in').disabled=!!t.in;$('out').disabled=!t.in||!!t.out}
+function show(u){U=u;const t=u.today||{};$('panel').hidden=false;$('name').textContent=u.name;$('role').textContent=u.designation;
+ $('pic').hidden=!u.photo;$('pic').src=u.photo;
+ $('status').textContent=t.in?'In '+t.in+(t.late==='Yes'?' (late)':'')+(t.out?' · Out '+t.out+' · '+t.hours+' hours':''):'Not checked in today';
+ $('out').hidden=S.checkout!=='Yes';buttons()}
+function stop(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+function reset(){selfie='';$('shot').hidden=true;$('video').hidden=false;$('snap').textContent='Take selfie'}
+async function camera(){reset();stop();$('cam').hidden=S.selfie!=='Yes';if(S.selfie!=='Yes')return;
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('video').srcObject=stream}
+ catch(e){$('video').hidden=true;$('snap').textContent='Open camera'}}
+function draw(src,w,h,mirror){const c=document.createElement('canvas');c.width=360;c.height=360*h/w;const x=c.getContext('2d');
+ if(mirror){x.translate(360,0);x.scale(-1,1)}x.drawImage(src,0,0,c.width,c.height);selfie=c.toDataURL('image/jpeg',.6);
+ $('shot').src=selfie;$('shot').hidden=false;$('video').hidden=true;$('snap').textContent='Retake'}
+function snap(){if(selfie)return camera();const v=$('video');if(!stream)return $('file').click();
+ if(!v.videoWidth)return toast('Camera is still starting',true);draw(v,v.videoWidth,v.videoHeight,true);stop()}
+function pick(el){const f=el.files[0];if(!f)return;const i=new Image();i.onload=()=>{draw(i,i.width,i.height);URL.revokeObjectURL(i.src)};i.src=URL.createObjectURL(f);el.value=''}
+function verify(){task('Checking ID…',async()=>{U=null;$('panel').hidden=true;S=await run('info');show(await run('verify',{id:$('id').value}));camera();return 'ID verified'})}
+const locate=()=>new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),()=>no(new Error('Allow location access and turn on GPS')),{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+function mark(type){task('Saving attendance…',async()=>{
+ if(S.selfie==='Yes'&&!selfie)throw new Error('Take a selfie first');
+ const g=S.gps==='Yes'?await locate():{};show(await run('mark',{id:U.id,type,selfie,...g}));stop();reset();$('cam').hidden=true;
+ return type==='in'?'Checked in':'Checked out'})}
+$('id').oninput=()=>{U=null;$('panel').hidden=true;stop()};$('id').onkeydown=e=>{if(e.key==='Enter')verify()};
+setInterval(()=>$('clock').textContent=new Date().toLocaleTimeString(),1000);
+run('info').then(s=>{S=s;$('org').textContent=s.org}).catch(e=>toast(e.message,true));
+</script></body></html>
