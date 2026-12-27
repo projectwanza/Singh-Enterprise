@@ -138,7 +138,7 @@ function csv(){const keys=['date','id','name','department','in','out','hours','l
  const lines=[keys,...D.rows.map(r=>{const u=D.users.find(x=>x.id===r.id)||{},o={...r,name:u.name,department:u.department};return keys.map(k=>o[k])})];
  const text=lines.map(l=>l.map(v=>`"${String(v==null?'':v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='attendance_'+from+'_'+to+'.csv';a.click()}
-function settings(){const s=D.settings,yn=['selfie','gps','checkout'],labels={selfie:'Require selfie',gps:'Verify location',checkout:'Enable Check Out'};
+function settings(){const s=D.settings,yn=['selfie','face','gps','geofence','checkout'],labels={selfie:'Selfie capture',face:'Face detection (needs selfie)',gps:'GPS capture',geofence:'Geofencing (needs GPS)',checkout:'Enable Check Out'};
  $('list').innerHTML=`<form id="sf">${[['org','Organization name'],['address','Address and contact'],['lat','Office latitude'],['lng','Office longitude'],['radius','Radius in metres','number']].map(f=>field(f,s[f[0]])).join('')}<button type="button" onclick="here()">📍 Use my current location</button>${yn.map(k=>select(k,labels[k],['Yes','No'],s[k])).join('')}${field(['password','New admin password (blank = unchanged)','password'],'')}<button>Save settings</button></form>`;
  $('sf').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));task(async()=>{await run('saveSettings',d);await load()},'Settings saved')}}
 function here(){navigator.geolocation.getCurrentPosition(p=>{$('sf').lat.value=p.coords.latitude;$('sf').lng.value=p.coords.longitude},()=>toast('Location permission denied'),{enableHighAccuracy:true})}
@@ -170,8 +170,9 @@ const quickCell=v=>{const [n,t]=v.split('|');return t.startsWith('Check')?`<butt
 columns=function(){
  const c=base.columns();if(page==='Users')return c;
  c[7]=['Attendance Status',label,v=>badge(v,v==='Present'?'g':v==='Absent'?'r':v==='Checked In'||v==='Leave'?'b':'a'),'c'];
- c[8]=['Location Status',r=>r.in?locStatus(r):'—',c[8][2],'c'];
- c.push(['Quick Action',r=>r._n+'|'+quick(r),quickCell,'c']);return c;
+ const spot=(d,lat)=>d!==undefined&&d!==''?(Number(d)<=Number(D.settings.radius)?'Inside':'Outside')+' '+d+' m':lat?'Recorded':'Not recorded';
+ c[8]=['Location Status',r=>r.in?'In: '+spot(r.distance,r.lat)+(r.out?' · Out: '+spot(r.outDistance,r.outLat):''):'—',v=>badge(v,v.includes('Outside')?'r':v.includes('Inside')?'g':'a'),'c'];
+ c.push(['Quick Action',r=>r._n+'|'+(r.st==='Absent'?'Absent':quick(r)),quickCell,'c']);return c;
 };
 draw=function(){
  if(page!=='Attendance')return base.draw();
