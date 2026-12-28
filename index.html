@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html><head><base target="_top">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Attendance</title>
+<link rel="manifest" href="./manifest.json"><meta name="theme-color" content="#0f5c56">
+<link rel="icon" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-512-maskable.png"><meta name="apple-mobile-web-app-title" content="Attendance">
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#eef4f3;color:#12302e}
 header{background:#0f5c56;color:#fff;padding:24px;text-align:center}header h2{margin:0}#clock{font-size:42px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -20,6 +22,11 @@ main{padding:8px}.card{border-radius:12px;padding:10px;margin-bottom:8px}input,b
 #frame{width:fit-content;max-width:100%;margin:auto}video,#shot{display:block;width:auto;max-width:100%;max-height:34vh;margin:auto}#camStatus{margin:6px 0 0;font-size:13px}#camStatus:empty{display:none}#snap{margin-top:6px;padding:8px}
 .warn{display:flex;align-items:center;gap:8px;background:#fee2e2;color:#991b1b;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}.warn span{flex:1}.warn button{width:auto;margin:0;padding:5px 12px;background:#b42318;font-size:13px}
 .load::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}button.load:disabled{opacity:.85}@keyframes spin{to{transform:rotate(360deg)}}
+/* Install App button: iski apni jagah hai, isliye content ko cover nahi karta */
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}main{width:100%;margin:0 auto}
+#installBar{position:sticky;bottom:0;margin-top:auto;display:flex;justify-content:flex-end;padding:6px 10px;background:#eef4f3}
+#install{display:flex;align-items:center;gap:6px;width:auto;margin:0;padding:8px 14px;border-radius:999px;font-size:13px;box-shadow:0 4px 12px #0f5c5659}
+#installBar:not([hidden])~#toast{bottom:64px}
 </style></head><body>
 <header><h2 id="org">Attendance</h2><div id="clock"></div></header>
 <main>
@@ -33,6 +40,7 @@ main{padding:8px}.card{border-radius:12px;padding:10px;margin-bottom:8px}input,b
  <div id="geo" class="warn" role="alert" hidden><span id="geoMsg"></span><button type="button" id="geoRetry" onclick="checkLocation()">Retry</button></div>
  <button id="in" onclick="mark('in')">Check In</button><button id="out" class="out" onclick="mark('out')">Check Out</button>
 </div></main>
+<div id="installBar" hidden><button type="button" id="install"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Install App</button></div>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=i=>document.getElementById(i);let S={},U,selfie='',stream,busy=false,timer;
@@ -123,4 +131,21 @@ function mark(type){task($(type),'Saving...',async()=>{
 $('id').oninput=()=>{U=null;$('panel').hidden=true;stop()};$('id').onkeydown=e=>{if(e.key==='Enter')verify()};
 setInterval(()=>$('clock').textContent=new Date().toLocaleTimeString(),1000);
 run('info').then(s=>{S=s;$('org').textContent=s.org}).catch(e=>toast(e.message,true));
+</script>
+<script>
+(()=>{
+if(window.google&&google.script)return; // Apps Script wale page par PWA nahi chalta
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const bar=$('installBar'),standalone=matchMedia('(display-mode: standalone)');
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let ask=null,done=false;
+const update=()=>bar.hidden=done||standalone.matches||navigator.standalone===true||!(ask||ios);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;done=false;update()});
+addEventListener('appinstalled',()=>{ask=null;done=true;update()});
+standalone.addEventListener('change',update);
+$('install').onclick=async()=>{
+ if(!ask)return toast('To install: tap Share, then "Add to Home Screen"');
+ const e=ask;ask=null;await e.prompt();await e.userChoice;update()};
+update();
+})();
 </script></body></html>
