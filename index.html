@@ -41,6 +41,7 @@ body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}main{
  <button id="in" onclick="mark('in')">Check In</button><button id="out" class="out" onclick="mark('out')">Check Out</button>
 </div></main>
 <div id="installBar" hidden><button type="button" id="install"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Install App</button></div>
+<div id="installBar" hidden><button type="button" id="install"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Install App</button></div>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=i=>document.getElementById(i);let S={},U,selfie='',stream,busy=false,timer;
