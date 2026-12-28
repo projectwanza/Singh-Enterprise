@@ -11,17 +11,26 @@ video,#shot{width:100%;border-radius:12px}video{transform:scaleX(-1)}#pic{width:
 #toast{position:fixed;left:16px;right:16px;bottom:16px;padding:14px;border-radius:10px;background:#12302e;color:#fff;text-align:center}#toast.err{background:#b42318}
 [hidden]{display:none!important}
 #frame{position:relative}#guide{position:absolute;left:50%;top:50%;height:72%;aspect-ratio:3/4;max-width:80%;transform:translate(-50%,-50%);border:3px dashed #fff;border-radius:50%;pointer-events:none}#guide.ok{border:3px solid #22c55e}#done{font-weight:700;color:#0f5c56}
+/* Compact mobile layout */
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px}header h2{font-size:17px;text-align:left}#clock{font-size:20px;white-space:nowrap}
+main{padding:8px}.card{border-radius:12px;padding:10px;margin-bottom:8px}input,button{padding:10px;margin-top:6px}main>#panel>button{margin-top:0;margin-bottom:8px}
+.row{display:flex;gap:8px}.row input{flex:1;min-width:0;margin:0}.row button{width:auto;min-width:118px;margin:0;white-space:nowrap}
+.emp{display:flex;align-items:center;gap:10px;text-align:left}.emp #pic{width:40px;height:40px;flex:none}.who{display:flex;flex-wrap:wrap;column-gap:6px;align-items:baseline}#role{font-size:13px;color:#5b7370}#role:not(:empty)::before{content:"· "}
+#status{margin:2px 0 0;font-size:13px}#status::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#d97706}#status.on::before{background:#16a34a}
+#frame{width:fit-content;max-width:100%;margin:auto}video,#shot{display:block;width:auto;max-width:100%;max-height:34vh;margin:auto}#camStatus{margin:6px 0 0;font-size:13px}#camStatus:empty{display:none}#snap{margin-top:6px;padding:8px}
+.warn{display:flex;align-items:center;gap:8px;background:#fee2e2;color:#991b1b;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}.warn span{flex:1}.warn button{width:auto;margin:0;padding:5px 12px;background:#b42318;font-size:13px}
+.load::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}button.load:disabled{opacity:.85}@keyframes spin{to{transform:rotate(360deg)}}
 </style></head><body>
 <header><h2 id="org">Attendance</h2><div id="clock"></div></header>
 <main>
-<div class="card"><input id="id" placeholder="Employee / Member ID" autocomplete="off"><button id="go" onclick="verify()">Verify ID</button></div>
+<div class="card row"><input id="id" placeholder="Employee / Member ID" autocomplete="off"><button id="go" onclick="verify()">Verify ID</button></div>
 <div id="panel" hidden>
- <div class="card"><img id="pic" alt=""><h3 id="name"></h3><div id="role"></div><p id="status"></p></div>
+ <div class="card emp"><img id="pic" alt=""><div><div class="who"><b id="name"></b><span id="role"></span></div><p id="status"></p></div></div>
  <div class="card" id="cam"><div id="frame"><video id="video" autoplay playsinline muted></video><div id="guide" hidden></div></div><img id="shot" hidden alt="Your selfie">
   <p id="camStatus" role="status"></p>
   <button id="snap" onclick="snap()">Take selfie</button></div>
- <div class="card" id="loc" hidden><p id="locStatus" role="status"></p><button onclick="checkLocation()">Retry location</button></div>
  <p id="done" class="card" hidden></p>
+ <div id="geo" class="warn" role="alert" hidden><span id="geoMsg"></span><button type="button" id="geoRetry" onclick="checkLocation()">Retry</button></div>
  <button id="in" onclick="mark('in')">Check In</button><button id="out" class="out" onclick="mark('out')">Check Out</button>
 </div></main>
 <div id="toast" role="status" hidden></div>
@@ -32,15 +41,18 @@ const run=(a,d)=>window.google&&google.script
  ?new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(a,d))
  :fetch(GAS_URL,{method:'POST',body:JSON.stringify({action:a,data:d})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.data});
 function toast(m,err,stay){clearTimeout(timer);const t=$('toast');t.textContent=m;t.className=err?'err':'';t.hidden=false;if(!stay)timer=setTimeout(()=>t.hidden=true,4000)}
-async function task(label,fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);toast(label,false,true);
- try{toast(await fn())}catch(e){toast(e.message,true)}busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);buttons()}
+async function task(btn,label,fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ const text=btn.textContent;btn.textContent=label;btn.classList.add('load');$('toast').hidden=true;
+ try{const m=await fn();if(m)toast(m)}catch(e){toast(e.message,true)}
+ btn.textContent=text;btn.classList.remove('load');busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);buttons()}
 // Agla action saved timestamps se tay hota hai
 function nextAction(){const t=(U&&U.today)||{};if(t.status||t.out||(t.in&&S.checkout!=='Yes'))return '';return t.in?'out':'in'}
-function buttons(){if(!U)return;const n=nextAction(),t=U.today||{};$('in').hidden=n!=='in';$('out').hidden=n!=='out';$('in').disabled=$('out').disabled=false;
- $('done').hidden=n!=='';$('done').textContent=t.status?'Admin marked you '+t.status+' today.':"Today's attendance is completed."}
+function buttons(){if(!U)return;const n=nextAction(),t=U.today||{};$('in').hidden=n!=='in';$('out').hidden=n!=='out';$('in').disabled=$('out').disabled=busy||!!geoError;
+ $('done').hidden=n!==''||!!t.status;$('done').textContent="Today's attendance is completed."}
 function show(u){U=u;const t=u.today||{};$('panel').hidden=false;$('name').textContent=u.name;$('role').textContent=u.designation;
  $('pic').hidden=!u.photo;$('pic').src=u.photo;
- $('status').textContent=t.in?'In '+t.in+(t.late==='Yes'?' (late)':'')+(t.out?' · Out '+t.out+' · '+t.hours+' hours':''):'Not checked in today';
+ $('status').textContent=t.status?'Marked '+t.status+' by admin':t.in?'In '+t.in+(t.late==='Yes'?' · Late':'')+(t.out?' · Out '+t.out+' · '+t.hours+' h':''):'Not checked in';
+ $('status').className=t.in&&t.late!=='Yes'?'on':'';
  buttons()}
 let session=0,detector;
 function stop(){session++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;const g=$('guide');g.hidden=true;g.className=''}
@@ -82,20 +94,30 @@ function draw(src,w,h,mirror){const c=document.createElement('canvas');c.width=3
  $('shot').src=selfie;$('shot').hidden=false;$('video').hidden=true;$('snap').textContent='Retake'}
 function snap(){if(selfie||!stream)return camera();if(S.face==='Yes')return;const v=$('video');
  if(!v.videoWidth)return toast('Camera is still starting',true);draw(v,v.videoWidth,v.videoHeight,true);stop();$('snap').textContent='Retake Selfie';camStatus('Selfie captured ✓')}
-function prepare(){if(nextAction()){camera();checkLocation()}else{stop();$('cam').hidden=true;$('loc').hidden=true}}
-function verify(){task('Checking ID…',async()=>{U=null;$('panel').hidden=true;S=await run('info');show(await run('verify',{id:$('id').value}));prepare();return 'ID verified'})}
-const locate=()=>new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),e=>no(new Error(e.code===1?'Location permission denied. Allow it in browser settings, then retry.':'Could not get location. Turn on GPS and retry.')),{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+function prepare(){geoRun++;setGeo('');if(nextAction()){camera();checkLocation()}else{stop();$('cam').hidden=true}}
+function verify(){task($('go'),'Verifying...',async()=>{U=null;$('panel').hidden=true;S=await run('info');show(await run('verify',{id:$('id').value}));prepare()})}
+const MAX_ACCURACY=100; // metres. Code.gs mein bhi yahi limit hai
+const OUTSIDE='You are outside the permitted attendance area.',WEAK='GPS accuracy is too low. Move to an open area and retry.';
+let geoError='',geoRun=0;
+// Best reading tak wait karta hai (max 20 sec); achhi reading milte hi ruk jaata hai
+const locate=()=>new Promise((ok,no)=>{let best,id,over=false;
+ const end=err=>{if(over)return;over=true;clearTimeout(limit);navigator.geolocation.clearWatch(id);err||!best?no(err||new Error('Could not get location. Turn on GPS and retry.')):ok(best)};
+ const limit=setTimeout(()=>end(),20000);
+ id=navigator.geolocation.watchPosition(p=>{const g={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};if(!best||g.accuracy<best.accuracy)best=g;if(best.accuracy<=MAX_ACCURACY)end()},
+  e=>{if(e.code===1)end(new Error('Location permission denied. Allow it in browser settings, then retry.'))},{enableHighAccuracy:true,maximumAge:0})});
 function metres(g){const R=Math.PI/180,a=Math.sin((g.lat-S.lat)*R/2)**2+Math.cos(g.lat*R)*Math.cos(S.lat*R)*Math.sin((g.lng-S.lng)*R/2)**2;return Math.round(12742000*Math.asin(Math.sqrt(a)))}
-function showLocation(g){let m='Location captured (±'+Math.round(g.accuracy)+' m)';
- if(S.lat&&S.lng){const d=metres(g),inside=d<=Number(S.radius);m+=' · '+(inside?'Inside':'Outside')+' attendance area, '+d+' m';if(!inside&&S.geofence!=='No')m+='. Move closer and retry.'}
- else if(S.geofence!=='No')m+='. Office location is not set. Contact your admin.';
- $('locStatus').textContent=m}
-async function checkLocation(){$('loc').hidden=S.gps!=='Yes';if(S.gps!=='Yes')return;$('locStatus').textContent='Getting location…';
- try{showLocation(await locate())}catch(e){$('locStatus').textContent=e.message}}
-function mark(type){task('Saving attendance…',async()=>{
+// Khaali string = location theek hai
+function judge(g){if(S.geofence==='No')return '';if(!(g.accuracy<=MAX_ACCURACY))return WEAK;if(!(S.lat&&S.lng))return 'Office location is not set. Contact your admin.';return metres(g)<=Number(S.radius)?'':OUTSIDE}
+function setGeo(m){geoError=m;$('geoMsg').textContent=m;$('geo').hidden=!m;buttons()}
+async function checkLocation(){if(S.gps!=='Yes')return setGeo('');const my=++geoRun,r=$('geoRetry');r.classList.add('load');let m;
+ try{m=judge(await locate())}catch(e){m=e.message}
+ r.classList.remove('load');if(my===geoRun)setGeo(m)}
+function mark(type){task($(type),'Saving...',async()=>{
  if(S.selfie==='Yes'&&!selfie){if(!stream){camera();checkLocation()}throw new Error('Capture your selfie first, then tap the button again')}
- const g=S.gps==='Yes'?await locate():{};if(S.gps==='Yes')showLocation(g);
- show(await run('mark',{id:U.id,type,selfie,...g}));stop();reset();$('loc').hidden=true;
+ let g={};
+ if(S.gps==='Yes'){geoRun++;try{g=await locate()}catch(e){return setGeo(e.message)}const m=judge(g);setGeo(m);if(m)return}
+ let u;try{u=await run('mark',{id:U.id,type,selfie,...g})}catch(e){if(/ m away\./.test(e.message))return setGeo(OUTSIDE);throw e}
+ geoRun++;setGeo('');show(u);stop();reset();
  $('cam').hidden=!(S.selfie==='Yes'&&nextAction());$('video').hidden=true;$('snap').hidden=false;$('snap').textContent='Open camera';camStatus('A new selfie is needed for Check Out.');
  return type==='in'?'Checked in':'Checked out'})}
 $('id').oninput=()=>{U=null;$('panel').hidden=true;stop()};$('id').onkeydown=e=>{if(e.key==='Enter')verify()};
