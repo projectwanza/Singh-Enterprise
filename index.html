@@ -27,8 +27,9 @@ body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}main{
 #installBar{position:sticky;bottom:0;margin-top:auto;display:flex;justify-content:flex-end;padding:6px 10px;background:#eef4f3}
 #install{display:flex;align-items:center;gap:6px;width:auto;margin:0;padding:8px 14px;border-radius:999px;font-size:13px;box-shadow:0 4px 12px #0f5c5659}
 #installBar:not([hidden])~#toast{bottom:64px}
+#org{color:inherit;text-decoration:none;display:inline-block;padding:4px 0}#org:hover{text-decoration:underline}#org:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style></head><body>
-<header><h2 id="org">Attendance</h2><div id="clock"></div></header>
+<header><h2><a id="org" href="./admin.html" title="Admin sign in">Attendance</a></h2><div id="clock"></div></header>
 <main>
 <div class="card row"><input id="id" placeholder="Employee / Member ID" autocomplete="off"><button id="go" onclick="verify()">Verify ID</button></div>
 <div id="panel" hidden>
@@ -40,7 +41,6 @@ body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}main{
  <div id="geo" class="warn" role="alert" hidden><span id="geoMsg"></span><button type="button" id="geoRetry" onclick="checkLocation()">Retry</button></div>
  <button id="in" onclick="mark('in')">Check In</button><button id="out" class="out" onclick="mark('out')">Check Out</button>
 </div></main>
-<div id="installBar" hidden><button type="button" id="install"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Install App</button></div>
 <div id="installBar" hidden><button type="button" id="install"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>Install App</button></div>
 <div id="toast" role="status" hidden></div>
 <script>
@@ -131,6 +131,7 @@ function mark(type){task($(type),'Saving...',async()=>{
  return type==='in'?'Checked in':'Checked out'})}
 $('id').oninput=()=>{U=null;$('panel').hidden=true;stop()};$('id').onkeydown=e=>{if(e.key==='Enter')verify()};
 setInterval(()=>$('clock').textContent=new Date().toLocaleTimeString(),1000);
+if(window.google&&google.script)$('org').href=GAS_URL+'?page=admin';
 run('info').then(s=>{S=s;$('org').textContent=s.org}).catch(e=>toast(e.message,true));
 </script>
 <script>
