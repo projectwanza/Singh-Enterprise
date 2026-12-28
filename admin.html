@@ -34,7 +34,7 @@ td.c{text-align:center}td.num{text-align:right}td a{color:inherit}
 th{position:static;background:#eee;color:#000}th button{color:#000}table{white-space:normal;font-size:10px}th,td{padding:3px}}
 </style></head><body>
 <nav id="nav" hidden></nav>
-<main><form id="login"><h2>Admin sign in</h2><input type="password" id="pw" placeholder="Password" required><button>Sign in</button><div id="msg" role="alert"></div></form>
+<main><a id="toAtt" href="./index.html" title="Go to Attendance" aria-label="Go to Attendance"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8.5 15.5l2.5 2.5 4.5-4.5"/></svg></a><form id="login"><h2>Admin sign in</h2><input type="password" id="pw" placeholder="Password" required><button>Sign in</button><div id="msg" role="alert"></div></form>
 <h2 id="title"></h2><div id="tools" class="bar"></div><div id="list" class="grid"></div></main>
 <dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
 <script>
@@ -146,6 +146,8 @@ function here(){navigator.geolocation.getCurrentPosition(p=>{$('sf').lat.value=p
 <style>
 .chips{display:flex;gap:6px;overflow-x:auto;margin-top:10px}.chip{background:#fff;color:#12302e;border:1px solid #c5d8d5;padding:4px 10px;font-size:13px;white-space:nowrap}
 .chip.on{background:#0f5c56;color:#fff}.mini{padding:1px 10px;font-size:12px}.wrap{max-height:calc(100vh - 245px)}
+main{position:relative}#toAtt{position:absolute;top:29px;right:16px;width:38px;height:38px;display:grid;place-items:center;background:#0f5c56;color:#fff;border-radius:10px;box-shadow:0 3px 10px #0f5c5640}
+#toAtt:hover{background:#0b4742}@media print{#toAtt{display:none}}
 @media print{.chips{display:none}.wrap{max-height:none}}
 </style>
 <script>
@@ -227,5 +229,6 @@ csv=function(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='attendance_'+from+'_'+to+'.csv';a.click();
 };
 setInterval(()=>{if(token&&page==='Attendance'&&!busy&&!$('dlg').open&&pop.hidden&&!/INPUT|SELECT/.test(document.activeElement.tagName))load().catch(()=>{})},60000);
+if(window.google&&google.script)$('toAtt').href=GAS_URL;
 </script>
 </body></html>
