@@ -328,4 +328,69 @@ draw=function(){
  $('list').querySelectorAll('.dots').forEach(b=>b.dataset.i=raw.indexOf(some[b.dataset.i]));
 };
 </script>
+<style>.spin::before{content:"";display:inline-block;width:13px;height:13px;margin-right:8px;vertical-align:-2px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}</style>
+<script>
+const firstOpenMap=openMap;
+let moved=false,pending=Promise.resolve('');
+const oldBackend='Your live Apps Script is an old version. In Apps Script: Deploy > Manage deployments > Edit > New version > Deploy.';
+
+// Each pin position gets its own address lookup; late replies are ignored
+place=function(lat,lng,pan,address){
+ moved=true;
+ pin.setLatLng([lat,lng]);ring.setLatLng([lat,lng]);if(pan)map.setView([lat,lng],17);
+ $('mLat').value=Number(lat).toFixed(6);$('mLng').value=Number(lng).toFixed(6);
+ const my=++seq;found=address||'';mapMsg(found||'Finding address…');
+ pending=found?Promise.resolve(found):new Promise(done=>setTimeout(()=>{
+  if(my!==seq)return done('');
+  fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,{signal:AbortSignal.timeout(6000)})
+   .then(r=>r.json()).then(j=>j.display_name||'').catch(()=>'')
+   .then(a=>{if(my===seq){found=a;mapMsg(a||'Address not available')}done(a)})},1000));
+};
+
+openMap=async function(){
+ await firstOpenMap();
+ if(!$('mapDlg').open)return;
+ moved=false;
+ pin.on('drag',()=>{const p=pin.getLatLng().wrap();$('mLat').value=p.lat.toFixed(6);$('mLng').value=p.lng.toFixed(6)});
+ $('mapOk').onclick=()=>{
+  const f=branchForms(),a=$('mLat').value.trim(),o=$('mLng').value.trim(),r=Number($('mRad').value);
+  if(!moved&&!(f.lat.value&&f.lng.value))return mapMsg('Click the map to choose a location first.');
+  if(!a||!o||!(Math.abs(a)<=90&&Math.abs(o)<=180&&r>0))return mapMsg('Enter a valid latitude, longitude and radius.');
+  f.lat.value=a;f.lng.value=o;f.radius.value=r;
+  if(moved||!f.address.value){
+   const before=f.address.value,my=seq;
+   f.lookup=pending.then(x=>{if(my!==seq||f.address.value!==before)return;
+    if(x)f.address.value=x;else $('err').textContent='Address not found for this pin. Please check the address.'});
+  }
+  $('mapDlg').close();
+ };
+};
+
+const firstBranchForm=branchForm;
+branchForm=function(id){
+ firstBranchForm(id);
+ const dlg=$('dlg'),f=branchForms(),btn=f.querySelector('button:not([type])'),cancel=btn.nextElementSibling;
+ const requestId=Date.now().toString(36)+Math.random().toString(36).slice(2);
+ let saving=false;
+ dlg.oncancel=e=>{if(saving)e.preventDefault()};
+ f.onsubmit=async e=>{
+  e.preventDefault();if(saving)return;
+  saving=true;btn.disabled=cancel.disabled=true;btn.classList.add('spin');btn.textContent='Saving…';$('err').textContent='';
+  try{
+   if(!D.branches)throw new Error(oldBackend);
+   await f.lookup;
+   const d={...Object.fromEntries(new FormData(f)),id:id||''};
+   const saved=await run('saveBranch',{...d,requestId});
+   const row={...d,id:saved},n=D.branches.findIndex(b=>b.id===saved);
+   if(n<0)D.branches.push(row);else D.branches[n]=row;
+   dlg.close();
+   if(page==='Settings'){const keep=$('sf');settings();$('sf').replaceWith(keep)}
+   toast(id?'Branch updated successfully':'Branch added successfully');
+  }catch(x){
+   $('err').textContent=x.message==='Unknown action'?oldBackend:x.message==='Failed to fetch'?'Could not reach the server. Check your internet and the web app URL, then try again.':x.message;
+  }
+  saving=false;btn.disabled=cancel.disabled=false;btn.classList.remove('spin');btn.textContent='Save';
+ };
+};
+</script>
 </body></html>
