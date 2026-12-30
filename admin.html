@@ -13,7 +13,6 @@ form{display:grid;gap:8px;max-width:420px}label{display:grid;gap:3px}
 dialog{border:0;border-radius:14px;width:min(440px,94vw)}img{max-width:100%;border-radius:8px}
 #toast{position:fixed;bottom:16px;right:16px;background:#12302e;color:#fff;padding:12px 18px;border-radius:8px;z-index:9}
 .bar{display:flex;flex-wrap:wrap;gap:8px}[hidden]{display:none!important}
-@media(max-width:600px){nav{width:56px}nav span{display:none}}
 @media print{nav,.bar,details{display:none!important}}
 .wrap{overflow:auto;max-height:calc(100vh - 200px);margin-top:10px;background:#fff;border:1px solid #c5d8d5}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;white-space:nowrap}
@@ -566,4 +565,178 @@ monthCsv=function(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='monthly_'+monthName+'.csv';a.click();
 };
 </script>
+<!-- ===== MOBILE RESPONSIVE UI (add-only) START ===== -->
+<style>
+#mbar,#mshade,.m-exp,.m-sort,.m-ic{display:none}
+@media screen and (max-width:820px),screen and (max-width:950px) and (max-height:500px){
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{display:block;font-size:14px}
+body.m-lock{overflow:hidden}
+/* Header + drawer */
+#mbar{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5;height:52px;padding:0 60px 0 8px;background:#0f5c56;color:#fff}
+#mbar button{width:40px;height:40px;padding:0;font-size:22px;background:none}
+#mbar b{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#mbar b:first-child,#mbar button[hidden]+b{padding-left:8px}
+#nav,#nav.min{position:fixed;top:0;bottom:0;left:0;z-index:7;width:min(250px,80vw);padding:12px 8px;overflow-y:auto;transform:translateX(-105%);visibility:hidden;transition:transform .2s,visibility .2s}
+#nav.open{transform:none;visibility:visible;box-shadow:4px 0 24px #0006}
+#nav>button:first-child{display:none}
+#nav span,#nav.min span{display:inline}
+#nav button{padding:12px}
+#mshade:not([hidden]){display:block;position:fixed;inset:0;z-index:6;background:#0007}
+main{position:static;padding:10px;overflow-wrap:anywhere}
+#title{display:none}
+#toAtt,#toAtt:hover{position:fixed;top:7px;right:10px;z-index:6;background:#ffffff26;box-shadow:none}
+body.m-lock #toAtt{z-index:5}
+/* Inputs: 16px stops phones zooming on focus */
+input,select{font-size:16px;min-width:0;max-width:100%;padding:8px}
+button{padding:8px 12px;min-height:40px}
+/* Toolbar */
+#tools{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+#tools:empty{display:none}
+#tools>*{grid-column:span 12;width:100%;min-height:40px}
+#tools>input[type=date]{grid-column:span 6}
+#tools>button{grid-column:span 4;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;font-size:13px}
+#tools>#q{grid-column:span 8}
+#tools>label.per{grid-column:span 4;font-size:12px}
+#tools>label.per select{flex:1;width:100%}
+.m-ic{display:inline-flex}
+.m-tx{display:none}
+#tools>button[data-short]::after{content:attr(data-short)}
+/* Status filters wrap instead of scrolling */
+.chips{flex-wrap:wrap;overflow:visible}
+.chip{white-space:normal;min-height:34px;padding:4px 10px}
+/* Bulk actions only when needed */
+.pickbar button{min-width:0;flex:1 1 140px;min-height:40px}
+#bulkBtn:disabled,#bulkBtn:disabled~#pickInfo{display:none}
+#list:not(:has(.xs:not(:disabled))) .pickbar{display:none}
+/* Sort control (replaces the hidden column headers) */
+.m-sort{display:flex;gap:6px;margin-top:8px}
+.m-sort select{flex:1}
+.m-sort button{flex:none;min-width:44px}
+/* Tables become compact rows */
+.wrap{max-height:none!important;overflow:visible;background:none;border:0}
+.wrap table,.wrap tbody{display:block;width:100%;white-space:normal}
+.wrap thead{display:none}
+.wrap tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;position:relative;margin-bottom:6px;padding:8px 10px;background:#fff!important;border:1px solid #c5d8d5;border-radius:10px}
+.wrap td{display:block;order:2;min-width:0;padding:0;border:0;text-align:left!important;overflow-wrap:anywhere}
+.wrap td[colspan]{flex:1 1 100%;text-align:center!important;padding:8px}
+.wrap td.m-title{order:1;flex:1 1 100%;padding-right:84px;font-weight:700;font-size:14px;min-height:36px;line-height:20px;display:flex!important;align-items:center}
+.wrap td.m-sel{order:0;flex:0 0 32px;display:flex;align-items:center}
+.wrap td.m-sel~td.m-title{flex-basis:calc(100% - 44px)}
+.wrap td.m-main[data-label]:not([data-label=""])::before,.wrap td.m-more::before{content:attr(data-label) ": ";color:#5b7370;font-size:12px}
+.wrap td.m-more{display:none;order:3;flex:1 1 100%}
+.wrap tr.open td.m-more{display:block}
+.m-dp{display:none}
+.wrap td.m-act{position:absolute;top:6px;right:6px;display:flex;gap:4px}
+.wrap td.m-btns{order:2;flex:1 1 100%;display:flex;gap:6px;justify-content:flex-end}
+.m-exp{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;min-height:0;padding:0;background:#eef4f3;color:#0f5c56;font-size:14px;font-weight:400}
+.wrap td.m-title>.m-exp{position:absolute;top:6px;right:6px}
+.dots{width:36px;height:36px;min-height:0;padding:0;background:#eef4f3;border-radius:8px}
+.mini{min-height:34px;padding:4px 14px}
+.xs{width:22px;height:22px}
+#pop button,#pop a{padding:9px 14px;min-height:0;font-size:14px}
+.pager{flex-wrap:wrap;justify-content:center}
+#toast{left:12px;right:12px;bottom:12px}
+/* Forms and dialogs */
+form{max-width:100%}
+dialog{width:94vw!important;max-width:94vw;padding:12px;overflow-x:hidden;overflow-wrap:anywhere}
+dialog form input:not([type=checkbox]),dialog form select,#sf input,#sf select,#dutyBox input{width:100%}
+label{min-width:0}
+.bar>label{flex:1 1 90px}
+.bar>label input{width:100%}
+#mapDlg.full{width:100vw!important;max-width:100vw}
+}
+</style>
+<script>
+(()=>{
+const small=window.matchMedia('screen and (max-width:820px),screen and (max-width:950px) and (max-height:500px)');
+const svg=d=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+
+/* ----- Header and drawer ----- */
+const nav=$('nav'),head=document.createElement('header'),shade=document.createElement('div');
+head.id='mbar';head.innerHTML='<button type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav">☰</button><b>Admin</b>';
+shade.id='mshade';shade.hidden=true;
+document.body.prepend(head);document.body.appendChild(shade);
+const burger=head.firstChild,heading=head.lastChild;
+const drawer=open=>{nav.classList.toggle('open',open);shade.hidden=!open;document.body.classList.toggle('m-lock',open);burger.setAttribute('aria-expanded',open)};
+burger.onclick=()=>drawer(true);
+shade.onclick=()=>drawer(false);
+nav.addEventListener('click',e=>{if(e.target.closest('button')&&small.matches)drawer(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')drawer(false)});
+small.addEventListener('change',()=>drawer(false));
+const sync=()=>{burger.hidden=nav.hidden;heading.textContent=$('title').textContent||'Admin'};
+new MutationObserver(sync).observe($('title'),{childList:true});
+new MutationObserver(sync).observe(nav,{attributes:true,attributeFilter:['hidden']});
+sync();
+
+/* ----- Toolbar icons (text stays on desktop) ----- */
+const ICONS=[['Show','Show','M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z'],
+ ['Add user','Add user','M12 5v14M5 12h14'],['Entry','Entry','M12 5v14M5 12h14'],['CSV','CSV','M12 3v12M7 10l5 5 5-5M5 21h14'],
+ ['Print','Print','M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z'],['Monthly','Monthly','M3 5h18v16H3zM16 3v4M8 3v4M3 10h18']];
+function toolbar(){
+ $('tools').querySelectorAll('button:not([data-short])').forEach(b=>{
+  const text=b.textContent.trim(),hit=ICONS.find(i=>text.includes(i[0]));if(!hit)return;
+  b.dataset.short=hit[1];b.setAttribute('aria-label',text);
+  b.innerHTML=`<i class="m-ic">${svg(hit[2])}</i><span class="m-tx">${esc(text)}</span>`;
+ });
+}
+
+/* ----- Tables: mark important cells, add expand button and sort control ----- */
+const VIEWS=[ // [heading that identifies the table, title column, columns always shown]
+ ['Employee Name','Employee Name',['Date','Extra Hours','Adjustment Status']],
+ ['Attendance Status','Name',['Date','Check In','Check Out','Attendance Status','Quick Action']],
+ ['Mobile Number','Name',['User ID','Designation','Status']],
+ ['Radius','Name',['ID','Status']],
+ ['Required hrs','Name',['Type','Timing / Rotation']],
+ ['Payable Days','Name',['User ID','Present','Absent','Payable Days']],
+ ['Working Hours','Name',['Check In','Check Out','Working Hours']]];
+const SHORT={'User ID':'ID','Check In':'In','Check Out':'Out','Timing / Rotation':'Time','Payable Days':'Payable'};
+const PLAIN=['Date','Attendance Status','Adjustment Status','Status','Quick Action','Designation','Type'];
+const opened=new Set();
+function decorate(table){
+ table.dataset.m='1';
+ const ths=[...table.querySelectorAll('thead th')];
+ const names=ths.map(h=>h.textContent.replace(/[↕▲▼]/g,'').trim());
+ const view=VIEWS.find(v=>names.includes(v[0]))||['','Name',[]];
+ table.querySelectorAll('tbody tr').forEach(tr=>{
+  const cells=[...tr.children];
+  if(cells.length!==names.length)return; // "No records found"
+  const value=n=>{const i=names.indexOf(n);return i<0?'':cells[i].textContent.trim()};
+  const key=[view[0],value('User ID')||value('Employee ID')||value('ID')||value(view[1]),value('Date'),value('Check In')].join('|');
+  const day=value('Date').split('-').reverse().join('-');
+  let more=0,act=null,title=null;
+  cells.forEach((td,i)=>{
+   const n=names[i];
+   if(n==='Action'){if(td.querySelector('.dots')){td.className+=' m-act';act=td}else td.className+=' m-btns';return}
+   if(n==='Select'){td.className+=' m-sel';return}
+   if(n===view[1]){td.className+=' m-title';title=td;return}
+   const main=view[2].includes(n);
+   td.className+=main?' m-main':' m-more';if(!main)more++;
+   td.dataset.label=!main?n:PLAIN.includes(n)?'':SHORT[n]||n;
+   // hide the date part of a time when it is the same as the row's date
+   if(main&&day&&(n==='Check In'||n==='Check Out')&&td.textContent.startsWith(day+', '))
+    td.innerHTML=`<span class="m-dp">${esc(day)}, </span>${esc(td.textContent.slice(day.length+2))}`;
+  });
+  if(!more||!(act||title))return;
+  const b=document.createElement('button');b.type='button';b.className='m-exp';
+  const set=on=>{tr.classList.toggle('open',on);b.textContent=on?'▲':'▼';b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',on?'Hide details':'Show details')};
+  b.onclick=()=>{const on=!tr.classList.contains('open');on?opened.add(key):opened.delete(key);set(on)};
+  set(opened.has(key));
+  act?act.prepend(b):title.appendChild(b);
+ });
+ const cols=ths.map(h=>h.querySelector('button')).filter(Boolean); // sortable record tables only
+ if(!cols.length)return;
+ const box=document.createElement('div');box.className='m-sort';
+ const options=cols.map((c,k)=>{const n=c.textContent.replace(/[↕▲▼]/g,'').trim();return n==='Select'?'':`<option value="${k}" ${sk===k?'selected':''}>Sort: ${esc(n)}</option>`}).join('');
+ box.innerHTML=`<select aria-label="Sort by"><option value="">Sort: default</option>${options}</select><button type="button" aria-label="Reverse sort order" ${sk===null?'disabled':''}>${dir>0?'▲':'▼'}</button>`;
+ box.querySelector('select').onchange=e=>{sk=e.target.value===''?null:Number(e.target.value);dir=1;pg=1;draw()};
+ box.querySelector('button').onclick=()=>sortBy(sk);
+ table.closest('.wrap').before(box);
+}
+const scan=root=>root.querySelectorAll('.wrap table:not([data-m])').forEach(decorate);
+['list','dlg'].forEach(id=>new MutationObserver(()=>scan($(id))).observe($(id),{childList:true,subtree:true}));
+new MutationObserver(toolbar).observe($('tools'),{childList:true});
+})();
+</script>
+<!-- ===== MOBILE RESPONSIVE UI END ===== -->
 </body></html>
