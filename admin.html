@@ -218,13 +218,13 @@ delAtt=function(i){
 function details(i){
  closePop();const r=shown[i];
  task(async()=>{const h=await run('history',{id:r.id,date:r.date});
-  const info={'User ID':r.id,Name:name(r.id),Date:r.date,Status:label(r),'Check In':r.in,'Check Out':r.out,'Working Hours':hm(r.hours),Source:r.source||(r._row?'Self':''),'Marked by':r.by,Reason:r.reason,Timestamp:r.stamp};
+  const info={'User ID':r.id,Name:name(r.id),Date:r.date,Status:label(r),'Check In':dt(r.inAt),'Check Out':dt(r.outAt),'Working Hours':hm(r.hours),Source:r.source||(r._row?'Self':''),'Marked by':r.by,Reason:r.reason,Timestamp:r.stamp};
   $('dlg').innerHTML=Object.entries(info).map(([k,v])=>`<div><b>${k}:</b> ${esc(v||'—')}</div>`).join('')+'<h4>History</h4>'+(h.map(l=>`<div>${esc(l.time)}: ${esc(l.reason)}${l.after==='Deleted'?' (deleted)':''}</div>`).join('')||'No manual changes.')+`<br><button onclick="$('dlg').close()">Close</button>`;
   $('dlg').showModal()},'Details loaded');
 }
 csv=function(){
  const head=['Date','User ID','Name','Department','Check In','Check Out','Hours','Status','Source','Admin','Reason','Extra Hours','Approved OT','Full Duty','Half Duty'];
- const rows=shown.map(r=>[r.date,r.id,name(r.id),person(r.id).department,r.in,r.out,hm(r.hours),label(r),r.source,r.by,r.reason,r.extra?fm(r.extra):'',r.ot?fm(r.ot):'',r.full,r.half]);
+ const rows=shown.map(r=>[r.date,r.id,name(r.id),person(r.id).department,dt(r.inAt),dt(r.outAt),hm(r.hours),label(r),r.source,r.by,r.reason,r.extra?fm(r.extra):'',r.ot?fm(r.ot):'',r.full,r.half]);
  const text=[head,...rows].map(l=>l.map(v=>`"${String(v||'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='attendance_'+from+'_'+to+'.csv';a.click();
 };
@@ -467,17 +467,39 @@ columns=function(){
   ['Approved OT',r=>r.ot,v=>mins2(v),'num'],['Extra Duty',r=>(r.full||r.half)?r.full+' Full, '+r.half+' Half':'None'],
   ['Adjustment Status',r=>r.adjStatus,v=>badge(v,v==='Adjusted'?'g':v==='Pending'?'a':v==='Partly Adjusted'?'b':'r'),'c']];
 };
-let lastView=false;
-draw=function(){
- if(extraView()!==lastView){lastView=extraView();sk=null;pg=1}
- exDraw();
- if(extraView())$('list').insertAdjacentHTML('afterbegin','<div class="bar"><button type="button" class="mini" onclick="pickAll()">Select all on page</button><button type="button" class="mini" onclick="bulkForm()">Approve remaining as OT</button></div>');
+let lastView='';
+const picked=new Set(),key=r=>r.id+'|'+r.date;
+const selectColumns=columns;
+columns=function(){
+ const c=selectColumns();
+ if(extraView())c[0]=['Select',r=>r._n+'|'+(r.remaining||0),v=>{const [n,m]=v.split('|'),r=shown[+n];
+  return `<input type="checkbox" class="xs" value="${n}" aria-label="Select" ${+m>0?'':'disabled'} ${r&&picked.has(key(r))?'checked':''} onchange="pickOne(this)">`},'c'];
+ return c;
 };
-function pickAll(){const b=[...document.querySelectorAll('.xs')],on=b.some(x=>!x.checked);b.forEach(x=>x.checked=on)}
+const chosen=()=>shown.filter(r=>r.remaining>0&&picked.has(key(r)));
+function updatePick(){
+ const list=chosen(),b=$('bulkBtn');if(!b)return;
+ b.disabled=!list.length;
+ $('pickInfo').textContent=list.length+' selected, remaining OT '+fm(list.reduce((n,r)=>n+r.remaining,0));
+}
+function pickOne(box){const r=shown[+box.value];box.checked?picked.add(key(r)):picked.delete(key(r));updatePick()}
+draw=function(){
+ const view=page+'|'+(page==='Attendance'?filter:'');
+ if(view!==lastView){if(extraView()||lastView.endsWith('Extra Hours')){sk=null;pg=1}picked.clear();lastView=view}
+ exDraw();
+ const table=$('list').querySelector('.wrap');
+ if(!extraView()||!table)return;
+ table.insertAdjacentHTML('beforebegin','<div class="pickbar"><button type="button" onclick="pickAll()">Select all on page</button><button type="button" id="bulkBtn" onclick="bulkForm()">Approve remaining as OT</button><span id="pickInfo" role="status"></span></div>');
+ updatePick();
+};
+function pickAll(){
+ const b=[...document.querySelectorAll('.xs:not(:disabled)')],on=b.some(x=>!x.checked);
+ b.forEach(x=>{x.checked=on;pickOne(x)});
+}
 function bulkForm(){
- const items=[...document.querySelectorAll('.xs:checked')].map(x=>shown[+x.value]).map(r=>({id:r.id,date:r.date}));
- if(!items.length)return toast('Select at least one record');
- dialog(`<b>Approve remaining extra hours of ${items.length} record(s) as OT</b>`+who(),d=>{adminName=d.by;return run('bulkOT',{items,by:d.by,reason:d.reason})});
+ const items=chosen().map(r=>({id:r.id,date:r.date}));
+ if(!items.length)return;
+ dialog(`<b>Approve remaining extra hours of ${items.length} record(s) as OT</b>`+who(),async d=>{adminName=d.by;await run('bulkOT',{items,by:d.by,reason:d.reason});picked.clear()});
 }
 openPop=function(btn){
  exOpen(btn);
@@ -511,6 +533,36 @@ const cell=(k,v)=>['hours','overtime','approvedOt'].includes(k)?hm(v):v;
 monthShow=function(){task(async()=>{monthName=$('mon').value;monthRows=await run('month',{month:monthName});$('mout').innerHTML=table(MH,monthRows.map(r=>MK.map(k=>esc(cell(k,r[k])))))},'Calculated')};
 monthCsv=function(){
  const text=[MH,...monthRows.map(r=>MK.map(k=>cell(k,r[k])))].map(l=>l.map(v=>`"${String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='monthly_'+monthName+'.csv';a.click();
+};
+</script>
+<style>
+th,td{padding:4px 6px}th{white-space:normal}th button{white-space:normal}
+.pickbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:13px}
+.pickbar button{min-width:190px;padding:6px 12px;font-size:13px}.wrap{max-height:calc(100vh - 285px)}
+@media print{.pickbar{display:none}.wrap{max-height:none}}
+</style>
+<script>
+const dt=s=>{if(!s)return '—';const [d,t]=s.split(' '),[y,m,day]=d.split('-'),[h,mi]=t.split(':');return `${day}-${m}-${y}, ${pad2(h%12||12)}:${mi} ${+h<12?'AM':'PM'}`};
+const dtColumns=columns;
+columns=function(){
+ const c=dtColumns();
+ c.forEach(x=>{if(x[0]==='Check In'){x[1]=r=>r.inAt;x[2]=dt}if(x[0]==='Check Out'){x[1]=r=>r.outAt;x[2]=dt}});
+ return c;
+};
+// Monthly report: totals plus daily date and time
+const DH=['User ID','Name','Check In','Check Out','Working Hours'];
+let dayRows=[];
+monthShow=function(){task(async()=>{
+ monthName=$('mon').value;monthRows=await run('month',{month:monthName});
+ const data=await run('data',{from:monthName+'-01',to:monthName+'-31'}),names={};
+ data.users.forEach(u=>names[u.id]=u.name);
+ dayRows=data.rows.filter(r=>r.in).sort((a,b)=>a.id.localeCompare(b.id)||a.date.localeCompare(b.date)).map(r=>[r.id,names[r.id]||r.id,dt(r.inAt),dt(r.outAt),hm(r.hours)]);
+ $('mout').innerHTML=table(MH,monthRows.map(r=>MK.map(k=>esc(cell(k,r[k])))))+'<h4>Daily details</h4>'+table(DH,dayRows.map(r=>r.map(esc)));
+},'Calculated')};
+monthCsv=function(){
+ const lines=[MH,...monthRows.map(r=>MK.map(k=>cell(k,r[k]))),[],DH,...dayRows];
+ const text=lines.map(l=>l.map(v=>`"${String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='monthly_'+monthName+'.csv';a.click();
 };
 </script>
