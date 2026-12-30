@@ -231,4 +231,101 @@ csv=function(){
 setInterval(()=>{if(token&&page==='Attendance'&&!busy&&!$('dlg').open&&pop.hidden&&!/INPUT|SELECT/.test(document.activeElement.tagName))load().catch(()=>{})},60000);
 if(window.google&&google.script)$('toAtt').href=GAS_URL;
 </script>
+<style>
+#mapDlg{width:min(720px,96vw)}#map{height:48vh;margin:8px 0}#mapDlg.full{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;border-radius:0}#mapDlg.full #map{height:62dvh}
+.leaflet-container img{max-width:none!important;border-radius:0}#mapDlg input{min-width:0}
+</style>
+<dialog id="mapDlg"></dialog>
+<script>
+const officePage=settings,officeUserForm=userForm,officeColumns=columns,officeDraw=draw;
+let branchFilter='',map,pin,ring;
+const allBranches=()=>D.branches||[];
+const branchById=id=>allBranches().find(b=>b.id===id);
+const branchNames=v=>String(v||'').split(',').map(i=>(branchById(i)||{}).name).filter(Boolean).join(', ');
+
+settings=function(){
+ officePage();
+ const rows=allBranches().map(b=>`<tr>${[b.id,b.name,b.address,b.lat+', '+b.lng,b.radius+' m',b.contact||'—'].map(v=>`<td>${esc(v)}</td>`).join('')}<td>${badge(b.status,b.status==='Active'?'g':'r')}</td><td><button class="mini" onclick="branchForm('${esc(b.id)}')">Edit</button> <button class="mini" onclick="branchToggle('${esc(b.id)}')">${b.status==='Active'?'Deactivate':'Activate'}</button></td></tr>`).join('');
+ $('list').insertAdjacentHTML('beforeend',`<h3>Branches</h3><p>Once you add a branch, attendance uses branch locations instead of the office location above. Assign branches to your users right away.</p><button onclick="branchForm()">＋ Add branch</button><div class="wrap"><table><thead><tr>${['ID','Name','Address','Location','Radius','Contact','Status','Action'].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows||'<tr><td colspan="8">No branches yet.</td></tr>'}</tbody></table></div>`);
+};
+function branchForm(id){
+ const b=branchById(id)||{radius:'100',status:'Active'};
+ dialog(`<b>${id?'Edit '+esc(id):'Add branch'}</b>`+[['name','Branch name'],['address','Branch address'],['lat','Latitude'],['lng','Longitude'],['radius','Allowed radius (metres)','number'],['contact','Contact number (optional)','tel']].map(f=>field(f,b[f[0]])).join('')
+  +`<button type="button" onclick="openMap()">🗺️ Select location on map</button><button type="button" onclick="branchHere()">📍 Use my current location</button>`
+  +select('status','Status',['Active','Inactive'],b.status)+'<div id="err" role="alert"></div>',d=>run('saveBranch',{...d,id:id||''}));
+}
+function branchToggle(id){const b=branchById(id);task(async()=>{await run('saveBranch',{id,status:b.status==='Active'?'Inactive':'Active'});await load()},'Branch updated')}
+const gps=(ok,fail)=>navigator.geolocation.getCurrentPosition(p=>ok(p.coords.latitude,p.coords.longitude),()=>fail('Could not get your location. Allow location access.'),{enableHighAccuracy:true,timeout:20000});
+function branchForms(){return $('dlg').querySelector('form')}
+function branchHere(){gps((a,o)=>{const f=branchForms();f.lat.value=a.toFixed(6);f.lng.value=o.toFixed(6)},toast)}
+
+const LEAF='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+const leaflet=()=>window.L?Promise.resolve():new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href=LEAF+'leaflet.min.css';const s=document.createElement('script');s.src=LEAF+'leaflet.min.js';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('Map could not load. Check internet, or type the coordinates.'))};document.head.append(c,s)});
+const geo=(path)=>fetch('https://nominatim.openstreetmap.org/'+path+'&format=json').then(r=>{if(!r.ok)throw 0;return r.json()});
+let found='',seq=0;
+const mapMsg=m=>$('mapAddr').textContent=m;
+function place(lat,lng,pan,address){
+ pin.setLatLng([lat,lng]);ring.setLatLng([lat,lng]);if(pan)map.setView([lat,lng],17);
+ $('mLat').value=Number(lat).toFixed(6);$('mLng').value=Number(lng).toFixed(6);
+ const my=++seq;found=address||'';mapMsg(found||'Finding address…');
+ if(!found)setTimeout(()=>{if(my===seq)geo(`reverse?lat=${lat}&lon=${lng}`).then(j=>{if(my===seq)mapMsg(found=j.display_name||'')}).catch(()=>{if(my===seq)mapMsg('Address not available')})},800);
+}
+async function openMap(){
+ try{await leaflet()}catch(e){return toast(e.message)}
+ const f=branchForms(),m=$('mapDlg'),s=D.settings;
+ m.innerHTML=`<div class="bar"><input id="mapQ" placeholder="Search address or landmark" style="flex:1"><button id="mapFind">Search</button></div><div id="mapHits"></div><div id="map"></div><div id="mapAddr" role="status"></div>
+ <div class="bar"><label>Latitude<input id="mLat"></label><label>Longitude<input id="mLng"></label><label>Radius (m)<input id="mRad" type="number" min="1"></label></div>
+ <div class="bar" style="margin-top:8px"><button id="mapGps">📍 Use my current location</button><button id="mapFull">⛶ Fullscreen</button><button id="mapOk">Confirm location</button><button onclick="$('mapDlg').close()">Cancel</button></div>`;
+ m.className='';m.showModal();
+ const lat=f.lat.value||s.lat,lng=f.lng.value||s.lng,has=lat!==''&&lng!=='',at=has?[Number(lat),Number(lng)]:[22,79];
+ if(map)map.remove();
+ map=L.map('map').setView(at,has?17:4);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+ $('mRad').value=f.radius.value||100;
+ pin=L.marker(at,{draggable:true}).addTo(map);
+ ring=L.circle(at,{radius:Number($('mRad').value),color:'#0f5c56',fillOpacity:.15}).addTo(map);
+ place(at[0],at[1]);
+ let picked=!!(f.lat.value&&f.lng.value);
+ const choose=(...x)=>{picked=true;place(...x)};
+ map.on('click',e=>{const p=e.latlng.wrap();choose(p.lat,p.lng)});
+ pin.on('drag',()=>ring.setLatLng(pin.getLatLng()));
+ pin.on('dragend',()=>{const p=pin.getLatLng().wrap();choose(p.lat,p.lng)});
+ $('mRad').oninput=e=>ring.setRadius(Math.max(0,Number(e.target.value)));
+ $('mLat').onchange=$('mLng').onchange=()=>{const a=Number($('mLat').value),o=Number($('mLng').value);if(Math.abs(a)<=90&&Math.abs(o)<=180)choose(a,o,true)};
+ const search=()=>{const t=$('mapQ').value.trim();if(!t)return;geo('search?limit=5&q='+encodeURIComponent(t)).then(list=>{
+   $('mapHits').innerHTML=list.map((x,i)=>`<button class="chip" data-n="${i}">${esc(x.display_name)}</button>`).join('')||'No results';
+   $('mapHits').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;const x=list[b.dataset.n];$('mapHits').innerHTML='';choose(Number(x.lat),Number(x.lon),true,x.display_name)}}).catch(()=>mapMsg('Search failed. Try again.'))};
+ $('mapFind').onclick=search;$('mapQ').onkeydown=e=>{if(e.key==='Enter')search()};
+ $('mapGps').onclick=()=>gps((a,o)=>choose(a,o,true),mapMsg);
+ $('mapFull').onclick=()=>{m.classList.toggle('full');map.invalidateSize()};
+ $('mapOk').onclick=()=>{if(!picked)return mapMsg('Click the map to choose a location first.');
+  f.lat.value=$('mLat').value;f.lng.value=$('mLng').value;f.radius.value=$('mRad').value;if(!f.address.value)f.address.value=found;m.close()};
+}
+
+userForm=function(i){
+ officeUserForm(i);
+ const mine=String((D.users[i]||{}).branches||'').split(',').filter(Boolean),active=allBranches().filter(b=>b.status==='Active'),keep=mine.filter(id=>!active.some(b=>b.id===id));
+ if(!allBranches().length)return;
+ $('pf').parentElement.insertAdjacentHTML('beforebegin',`<label>Assigned branch (select one or more)<select id="ub" multiple>${active.map(b=>`<option value="${esc(b.id)}" ${mine.includes(b.id)?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><input type="hidden" name="branches" id="ubv" value="${esc(mine.join(','))}">`);
+ $('ub').onchange=()=>$('ubv').value=[...keep,...[...$('ub').selectedOptions].map(o=>o.value)].join(',');
+};
+columns=function(){
+ const c=officeColumns();
+ if(page==='Users')c.push(['Branch',u=>branchNames(u.branches)]);
+ else if(page==='Attendance'){
+  const old=c[8][1],rad=id=>Number((branchById(id)||D.settings).radius),spot=(d,id)=>d===''||d===undefined?'Not recorded':(Number(d)<=rad(id)?'Inside ':'Outside ')+d+' m';
+  c[8][1]=r=>r.branch||r.outBranch?'In: '+spot(r.distance,r.branch)+(r.out?' · Out: '+spot(r.outDistance,r.outBranch):''):old(r);
+  c.push(['Branch',r=>[...new Set([r.branchName,r.outBranchName].filter(Boolean))].join(' → ')]);
+ }
+ return c;
+};
+draw=function(){
+ if(page!=='Users')return officeDraw();
+ if(!$('bf'))$('tools').insertAdjacentHTML('beforeend',`<select id="bf" aria-label="Branch" onchange="branchFilter=this.value;pg=1;draw()"><option value="">All branches</option><option value="-">Unassigned</option>${allBranches().map(b=>`<option value="${esc(b.id)}" ${b.id===branchFilter?'selected':''}>${esc(b.name)}</option>`).join('')}</select>`);
+ $('bf').value=branchFilter;
+ const raw=D.users,some=raw.filter(u=>!branchFilter||(branchFilter==='-'?!u.branches:String(u.branches).split(',').includes(branchFilter)));
+ D.users=some;try{officeDraw()}finally{D.users=raw}
+ $('list').querySelectorAll('.dots').forEach(b=>b.dataset.i=raw.indexOf(some[b.dataset.i]));
+};
+</script>
 </body></html>
