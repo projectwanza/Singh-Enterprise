@@ -393,4 +393,58 @@ branchForm=function(id){
  };
 };
 </script>
+<script>
+const TYPES=['Day','Night','Morning','Evening','General','Custom','Rotational'],DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const shiftSettings=settings,shiftRender=render,shiftRows=allRows;
+let monthRows=[],monthName='';
+const table=(head,rows)=>`<div class="wrap"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+settings=function(){
+ shiftSettings();
+ let box=$('shiftBox');if(box)box.remove();
+ $('list').insertAdjacentHTML('beforeend',`<div id="shiftBox"><h3>Shift Management</h3><div class="bar"><button type="button" onclick="shiftForm()">＋ Add shift</button><button type="button" onclick="assignForm()">Assign shift</button></div>`+
+  table(['ID','Name','Type','Timing / Rotation','Required hrs','Weekly off','Action'],(D.shifts||[]).map(s=>[s.id,esc(s.name),esc(s.type),s.type==='Rotational'?esc(s.rotation+' every '+s.rotateDays+' days'):esc(s.start+' – '+s.end),esc(s.required),String(s.off).split(',').map(d=>DAYS[d]||'').join(' '),
+  `<button type="button" class="mini" onclick="shiftForm('${s.id}')">Edit</button> <button type="button" class="mini" onclick="delShift('${s.id}')">Delete</button>`]))+'</div>');
+};
+function shiftForm(id){
+ const s=(D.shifts||[]).find(x=>x.id===id)||{type:'General',start:'09:00',end:'18:00',break:'60',required:'8',lateGrace:'10',earlyGrace:'10',halfDay:'4',off:'0',rotateDays:'7'};
+ dialog(field(['name','Shift name'],s.name)+select('type','Type',TYPES,s.type)
+  +[['start','Start time','time'],['end','End time','time'],['break','Break (minutes)','number'],['required','Required duty hours'],['lateGrace','Late entry grace (minutes)','number'],['earlyGrace','Early exit grace (minutes)','number'],['halfDay','Minimum half-day hours'],['rotation','Rotational only: shift IDs, e.g. SH1,SH2'],['rotateDays','Rotational only: change every N days','number']].map(f=>field(f,s[f[0]])).join('')
+  +'<div>Weekly off: '+DAYS.map((d,i)=>`<label style="display:inline-block;margin-right:6px"><input type="checkbox" name="off${i}" ${String(s.off).split(',').includes(String(i))?'checked':''}>${d}</label>`).join('')+'</div>',
+  d=>run('saveShift',{...d,id,off:DAYS.map((x,i)=>d['off'+i]?i:null).filter(i=>i!==null).join(',')}));
+}
+function delShift(id){if(confirm('Delete this shift?'))task(async()=>{await run('delShift',{id});await load()},'Shift deleted')}
+function assignForm(){
+ dialog(`<label>Employees (Ctrl+click for many)<select id="as" multiple size="10">${D.users.filter(u=>u.status==='Active').map(u=>`<option value="${esc(u.id)}">${esc(u.id+' '+u.name)}</option>`).join('')}</select></label>`
+  +`<label>Shift<select name="shift">${(D.shifts||[]).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>`+field(['from','Effective from','date'],D.today),
+  d=>run('assignShift',{...d,users:[...$('as').selectedOptions].map(o=>o.value)}));
+}
+function shiftOn(uid,date){
+ const p=(D.plan||[]).filter(p=>p.id===uid&&p.from<=date).sort((a,b)=>a.from.localeCompare(b.from)).pop();
+ let s=p&&D.shifts.find(s=>s.id===p.shift);
+ if(s&&s.type==='Rotational'){const ids=s.rotation.split(','),n=ids[Math.floor((Date.parse(date)-Date.parse(p.from))/864e5/s.rotateDays)%ids.length];s=D.shifts.find(x=>x.id===n)}
+ return s;
+}
+// Weekly off and night shift for employees without a record
+allRows=function(){
+ return shiftRows().map(r=>{const s=!r._row&&shiftOn(r.id,r.date);
+  if(s)r.st=String(s.off).split(',').includes(String(new Date(r.date+'T00:00Z').getUTCDay()))?'Week Off':r.date<D.today||(s.end>s.start&&clock()>s.end)?'Absent':'Unmarked';
+  return r});
+};
+render=function(){
+ shiftRender();
+ if(page==='Attendance')$('tools').insertAdjacentHTML('beforeend','<button type="button" onclick="monthForm()">Monthly Report</button>');
+};
+const MH=['User ID','Name','Present','Half Day','Absent','Leave','Week Off','Missing Out','Late','Early','Hours','Overtime','Payable Days'];
+const MK=['id','name','present','half','absent','leave','off','missing','late','early','hours','overtime','payable'];
+function monthForm(){
+ $('dlg').innerHTML=`<label>Month <input type="month" id="mon" value="${monthName||D.today.slice(0,7)}" max="${D.today.slice(0,7)}"></label> <button type="button" onclick="monthShow()">Calculate</button> <button type="button" onclick="monthCsv()">CSV</button> <button type="button" onclick="$('dlg').close()">Close</button><div id="mout"></div>`;
+ $('dlg').style.width='96vw';$('dlg').addEventListener('close',()=>$('dlg').style.width='',{once:true});
+ $('dlg').showModal();monthShow();
+}
+function monthShow(){task(async()=>{monthName=$('mon').value;monthRows=await run('month',{month:monthName});$('mout').innerHTML=table(MH,monthRows.map(r=>MK.map(k=>esc(r[k]))))},'Calculated')}
+function monthCsv(){
+ const text=[MH,...monthRows.map(r=>MK.map(k=>r[k]))].map(l=>l.map(v=>`"${String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='monthly_'+monthName+'.csv';a.click();
+}
+</script>
 </body></html>
