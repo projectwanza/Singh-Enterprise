@@ -218,13 +218,13 @@ delAtt=function(i){
 function details(i){
  closePop();const r=shown[i];
  task(async()=>{const h=await run('history',{id:r.id,date:r.date});
-  const info={'User ID':r.id,Name:name(r.id),Date:r.date,Status:label(r),'Check In':r.in,'Check Out':r.out,'Working Hours':r.hours,Source:r.source||(r._row?'Self':''),'Marked by':r.by,Reason:r.reason,Timestamp:r.stamp};
+  const info={'User ID':r.id,Name:name(r.id),Date:r.date,Status:label(r),'Check In':r.in,'Check Out':r.out,'Working Hours':hm(r.hours),Source:r.source||(r._row?'Self':''),'Marked by':r.by,Reason:r.reason,Timestamp:r.stamp};
   $('dlg').innerHTML=Object.entries(info).map(([k,v])=>`<div><b>${k}:</b> ${esc(v||'—')}</div>`).join('')+'<h4>History</h4>'+(h.map(l=>`<div>${esc(l.time)}: ${esc(l.reason)}${l.after==='Deleted'?' (deleted)':''}</div>`).join('')||'No manual changes.')+`<br><button onclick="$('dlg').close()">Close</button>`;
   $('dlg').showModal()},'Details loaded');
 }
 csv=function(){
- const head=['Date','User ID','Name','Department','Check In','Check Out','Hours','Status','Source','Admin','Reason'];
- const rows=shown.map(r=>[r.date,r.id,name(r.id),person(r.id).department,r.in,r.out,r.hours,label(r),r.source,r.by,r.reason]);
+ const head=['Date','User ID','Name','Department','Check In','Check Out','Hours','Status','Source','Admin','Reason','Extra Hours','Approved OT','Full Duty','Half Duty'];
+ const rows=shown.map(r=>[r.date,r.id,name(r.id),person(r.id).department,r.in,r.out,hm(r.hours),label(r),r.source,r.by,r.reason,r.extra?fm(r.extra):'',r.ot?fm(r.ot):'',r.full,r.half]);
  const text=[head,...rows].map(l=>l.map(v=>`"${String(v||'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='attendance_'+from+'_'+to+'.csv';a.click();
 };
@@ -402,7 +402,7 @@ settings=function(){
  shiftSettings();
  let box=$('shiftBox');if(box)box.remove();
  $('list').insertAdjacentHTML('beforeend',`<div id="shiftBox"><h3>Shift Management</h3><div class="bar"><button type="button" onclick="shiftForm()">＋ Add shift</button><button type="button" onclick="assignForm()">Assign shift</button></div>`+
-  table(['ID','Name','Type','Timing / Rotation','Required hrs','Weekly off','Action'],(D.shifts||[]).map(s=>[s.id,esc(s.name),esc(s.type),s.type==='Rotational'?esc(s.rotation+' every '+s.rotateDays+' days'):esc(s.start+' – '+s.end),esc(s.required),String(s.off).split(',').map(d=>DAYS[d]||'').join(' '),
+  table(['ID','Name','Type','Timing / Rotation','Required hrs','Weekly off','Action'],(D.shifts||[]).map(s=>[s.id,esc(s.name),esc(s.type),s.type==='Rotational'?esc(s.rotation+' every '+s.rotateDays+' days'):esc(s.start+' – '+s.end),hm(s.required),String(s.off).split(',').map(d=>DAYS[d]||'').join(' '),
   `<button type="button" class="mini" onclick="shiftForm('${s.id}')">Edit</button> <button type="button" class="mini" onclick="delShift('${s.id}')">Delete</button>`]))+'</div>');
 };
 function shiftForm(id){
@@ -446,5 +446,72 @@ function monthCsv(){
  const text=[MH,...monthRows.map(r=>MK.map(k=>r[k]))].map(l=>l.map(v=>`"${String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='monthly_'+monthName+'.csv';a.click();
 }
+</script>
+<style>.xs{width:16px;height:16px}</style>
+<script>
+const pad2=n=>String(n).padStart(2,'0');
+const fm=m=>Math.floor(m/60)+'h '+pad2(Math.round(m%60))+'m';
+const hm=h=>h===''||h==null?'—':fm(Math.round(h*60));
+const clockText=m=>Math.floor(m/60)+':'+pad2(m%60);
+const toMin=v=>{const m=/^(\d{1,3}):([0-5]\d)$/.exec(String(v).trim());return m?+m[1]*60+ +m[2]:NaN};
+F['Extra Hours']=r=>r.extra>0; // chip appears after "Checked Out"
+const exColumns=columns,exDraw=draw,exOpen=openPop,exSettings=settings;
+const extraView=()=>page==='Attendance'&&filter==='Extra Hours';
+const mins2=v=>v===''?'0h 00m':fm(+v);
+columns=function(){
+ if(!extraView()){const c=exColumns();c.forEach(x=>{if(x[0]==='Working Hours')x[2]=hm});return c}
+ return[
+  ['Select',r=>r._n,v=>`<input type="checkbox" class="xs" value="${v||0}" aria-label="Select">`,'c'],
+  ['Employee ID',r=>r.id],['Employee Name',r=>name(r.id)],['Date',r=>r.date],['Shift',r=>r.shiftName],
+  ['Required Duty Hours',r=>r.req,v=>mins2(v),'num'],['Actual Working Hours',r=>r.worked,v=>mins2(v),'num'],['Extra Hours',r=>r.extra,v=>mins2(v),'num'],
+  ['Approved OT',r=>r.ot,v=>mins2(v),'num'],['Extra Duty',r=>(r.full||r.half)?r.full+' Full, '+r.half+' Half':'None'],
+  ['Adjustment Status',r=>r.adjStatus,v=>badge(v,v==='Adjusted'?'g':v==='Pending'?'a':v==='Partly Adjusted'?'b':'r'),'c']];
+};
+let lastView=false;
+draw=function(){
+ if(extraView()!==lastView){lastView=extraView();sk=null;pg=1}
+ exDraw();
+ if(extraView())$('list').insertAdjacentHTML('afterbegin','<div class="bar"><button type="button" class="mini" onclick="pickAll()">Select all on page</button><button type="button" class="mini" onclick="bulkForm()">Approve remaining as OT</button></div>');
+};
+function pickAll(){const b=[...document.querySelectorAll('.xs')],on=b.some(x=>!x.checked);b.forEach(x=>x.checked=on)}
+function bulkForm(){
+ const items=[...document.querySelectorAll('.xs:checked')].map(x=>shown[+x.value]).map(r=>({id:r.id,date:r.date}));
+ if(!items.length)return toast('Select at least one record');
+ dialog(`<b>Approve remaining extra hours of ${items.length} record(s) as OT</b>`+who(),d=>{adminName=d.by;return run('bulkOT',{items,by:d.by,reason:d.reason})});
+}
+openPop=function(btn){
+ exOpen(btn);
+ const i=+btn.dataset.i;
+ if(page==='Attendance'&&shown[i]&&shown[i].extra>0){
+  pop.insertAdjacentHTML('afterbegin',`<button type="button" onclick="allocForm(${i})">⏱️ Allocate Extra Hours</button>`);
+  const b=btn.getBoundingClientRect(),h=pop.offsetHeight;pop.style.top=(b.bottom+h>innerHeight?Math.max(8,b.top-h):b.bottom)+'px';
+ }
+};
+function allocForm(i){
+ closePop();const r=shown[i],saved=r.ot||r.full||r.half;
+ const num=(n,l,v)=>inp(n,l,'number',v,'required min="0" step="1"');
+ dialog(`<b>${esc(name(r.id))}, ${esc(r.date)}</b><div>Required ${fm(r.req)} | Worked ${fm(r.worked)} | Extra ${fm(r.extra)}<br>Full Duty = ${fm(r.fullMin)}, Half Duty = ${fm(r.halfMin)}</div>`
+  +num('full','Full Extra Duty (count)',r.full)+num('half','Half Extra Duty (count)',r.half)+inp('ot','OT (hours:minutes)','text',clockText(saved?r.ot:r.extra))+'<div id="bal"></div>'
+  +'<label><span><input type="checkbox" name="override"> Manual override (exceed extra hours)</span></label>'+inp('password','Admin password (override only)','password','','')+who(),
+  d=>{adminName=d.by;const ot=toMin(d.ot);if(isNaN(ot))throw new Error('Enter OT as hours:minutes, for example 2:00');return run('allocate',{...d,id:r.id,date:r.date,ot,full:+d.full,half:+d.half})});
+ const f=$('dlg').querySelector('form');
+ const left=()=>r.extra-f.full.value*r.fullMin-f.half.value*r.halfMin;
+ const show=()=>{const n=left()-(toMin(f.ot.value)||0);$('bal').textContent=n<0?'Over by '+fm(-n):'Unallocated: '+fm(n)};
+ f.full.oninput=f.half.oninput=()=>{f.ot.value=clockText(Math.max(0,left()));show()};f.ot.oninput=show;show();
+}
+settings=function(){
+ exSettings();
+ const s=D.settings,old=$('dutyBox');if(old)old.remove();
+ $('list').insertAdjacentHTML('beforeend',`<form id="dutyBox"><h3>Extra Duty thresholds</h3>${inp('fullDuty','Full Extra Duty (h:mm, blank = required hours)','text',s.fullDuty,'pattern="\\d{1,2}:[0-5]\\d"')}${inp('halfDuty','Half Extra Duty (h:mm, blank = 50% of required)','text',s.halfDuty,'pattern="\\d{1,2}:[0-5]\\d"')}<button>Save thresholds</button></form>`);
+ $('dutyBox').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));task(async()=>{await run('saveSettings',d);await load()},'Thresholds saved')};
+};
+// Monthly report in hours and minutes, with approved OT and extra duty
+MH[MK.indexOf('overtime')]='Extra Hours';MH.push('Approved OT','Full Duty','Half Duty');MK.push('approvedOt','fullDuty','halfDuty');
+const cell=(k,v)=>['hours','overtime','approvedOt'].includes(k)?hm(v):v;
+monthShow=function(){task(async()=>{monthName=$('mon').value;monthRows=await run('month',{month:monthName});$('mout').innerHTML=table(MH,monthRows.map(r=>MK.map(k=>esc(cell(k,r[k])))))},'Calculated')};
+monthCsv=function(){
+ const text=[MH,...monthRows.map(r=>MK.map(k=>cell(k,r[k])))].map(l=>l.map(v=>`"${String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')}"`).join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='monthly_'+monthName+'.csv';a.click();
+};
 </script>
 </body></html>
