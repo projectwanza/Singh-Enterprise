@@ -150,4 +150,20 @@ $('install').onclick=async()=>{
  const e=ask;ask=null;await e.prompt();await e.userChoice;update()};
 update();
 })();
-</script></body></html>
+</script>
+<script>
+const officeJudge=judge,officeShow=show;
+const branchLine=t=>{let p=$('branchLine');if(!p){p=document.createElement('p');p.id='branchLine';p.style.cssText='margin:2px 0 0;font-size:13px';$('status').after(p)}p.textContent=t};
+show=function(u){officeShow(u);branchLine(u.branches?'Branch: '+(u.branches.map(b=>b.name).join(', ')||'not assigned'):'')};
+judge=function(g){
+ if(!U||!U.branches)return officeJudge(g);
+ if(S.geofence==='No')return '';
+ if(!U.branches.length)return 'No active branch is assigned to you. Contact your admin.';
+ if(!(g.accuracy<=MAX_ACCURACY))return WEAK;
+ const R=Math.PI/180,far=b=>Math.round(12742000*Math.asin(Math.sqrt(Math.sin((g.lat-b.lat)*R/2)**2+Math.cos(g.lat*R)*Math.cos(b.lat*R)*Math.sin((g.lng-b.lng)*R/2)**2)));
+ const hit=U.branches.map(b=>({b,m:far(b)})).sort((x,y)=>x.m-y.m).find(x=>x.m<=x.b.radius);
+ if(!hit)return OUTSIDE;
+ branchLine('At '+hit.b.name+' ('+hit.m+' m)');return '';
+};
+</script>
+</body></html>
