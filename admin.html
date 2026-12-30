@@ -111,7 +111,7 @@ function closePop(){pop.hidden=true}
 function openPop(btn){
  const i=Number(btn.dataset.i),item=(label,fn)=>`<button type="button" onclick="${fn}">${label}</button>`;
  if(page==='Users')pop.innerHTML=item('✏️ Edit',`userForm(${i})`)+item('🗑️ Delete',`del(${i})`);
- else{const r=D.rows[i];
+ else{const r=(page==='Attendance'?shown:D.rows)[i]||{};
   pop.innerHTML=item('✏️ Edit',`attForm(${i})`)+item('🗑️ Delete',`delAtt(${i})`)
   +[['In',r.inPhoto,r.lat,r.lng],['Out',r.outPhoto,r.outLat,r.outLng]].map(([l,p,a,b])=>(p?item(`📷 ${l} selfie`,`photo('${esc(p)}')`):'')+(a?`<a target="_blank" href="https://maps.google.com/?q=${esc(a)},${esc(b)}">📍 ${l} location</a>`:'')).join('');}
  pop.hidden=false;
